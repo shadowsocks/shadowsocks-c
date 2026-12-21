@@ -53,7 +53,7 @@ if(SODIUM_INCLUDE_DIR AND SODIUM_LIBRARY)
     message(STATUS "Found libsodium: ${SODIUM_LIBRARY}")
 else()
     set(SODIUM_FOUND FALSE)
-    message(FATAL_ERROR "Could not find libsodium. Install libsodium-dev or equivalent.")
+    message(FATAL_ERROR "Could not find libsodium. Install libsodium-dev or equivalent.${SS_STATIC_LOOKUP_HINT}")
 endif()
 
 # CMake find_dependency uses the exact package-name spelling.

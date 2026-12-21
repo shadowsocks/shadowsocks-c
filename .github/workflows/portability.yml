@@ -175,11 +175,16 @@ jobs:
 
   freebsd:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['14.3', '15.0']
+    name: freebsd (${{ matrix.release }})
     steps:
       - uses: actions/checkout@v6
       - uses: vmactions/freebsd-vm@v1
         with:
-          release: '14.3'
+          release: ${{ matrix.release }}
           usesh: true
           prepare: pkg install -y cmake ninja python3
           run: |

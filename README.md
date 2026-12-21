@@ -286,8 +286,23 @@ libmbedtls-dev libsodium-dev` and select `-DSS_DEPENDENCY_MODE=system
 -DWITH_STATIC=OFF`. Documentation additionally needs Doxygen 1.9.4 or newer.
 
 ### FreeBSD
+#### Build from source
+
+The default bundled build needs only CMake, Ninja and Python (for the tests):
+
+```bash
+pkg install -y cmake ninja python3
+cmake --preset bundled
+cmake --build --preset bundled
+```
+
+To link the libraries from FreeBSD packages instead (Mbed TLS 2.x or 3.x, libsodium,
+c-ares, libuv and PCRE2), configure with `-DSS_DEPENDENCY_MODE=system -DWITH_STATIC=OFF`.
+Keep `WITH_STATIC=ON` only if every package installs a static archive (`.a`).
+
 #### Install
 Shadowsocks-libev is available in FreeBSD Ports Collection. You can install it in either way, `pkg` or `ports`.
+The port may lag behind or be missing for the newest FreeBSD releases; build from source in that case.
 
 **pkg (recommended)**
 

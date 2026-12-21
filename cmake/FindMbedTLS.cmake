@@ -123,7 +123,7 @@ if(MBEDTLS_INCLUDE_DIR AND MBEDTLS_CRYPTO_LIBRARY)
     message(STATUS "Found mbedTLS: ${MBEDTLS_CRYPTO_LIBRARY}")
 else()
     set(MBEDTLS_FOUND FALSE)
-    message(FATAL_ERROR "Could not find mbedTLS library. Install libmbedtls-dev or equivalent.")
+    message(FATAL_ERROR "Could not find mbedTLS library. Install libmbedtls-dev or equivalent.${SS_STATIC_LOOKUP_HINT}")
 endif()
 
 # CMake find_dependency uses the exact package-name spelling.

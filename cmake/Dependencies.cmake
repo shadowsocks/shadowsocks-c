@@ -20,9 +20,17 @@ endif()
 
 # Select one linkage mode consistently for programs, libraries, and tests.
 # Never require shared copies in a static dependency build.
+# Some systems (FreeBSD packages, several Linux distributions) install only the
+# shared library for some dependencies, so every lookup failure names the way out.
+# The find modules append SS_STATIC_LOOKUP_HINT to their error messages.
+set(SS_STATIC_LOOKUP_HINT "")
 if(WITH_STATIC)
     set(_ss_saved_suffixes ${CMAKE_FIND_LIBRARY_SUFFIXES})
     set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
+    string(CONCAT SS_STATIC_LOOKUP_HINT
+        "\nWITH_STATIC=ON accepts only static archives (.a). Install the static library, "
+        "link the shared one with -DWITH_STATIC=OFF, or build every dependency from "
+        "source with -DSS_DEPENDENCY_MODE=bundled.")
 endif()
 if(SS_ENABLE_REGEX)
     find_package(PCRE2 REQUIRED)
@@ -30,12 +38,17 @@ endif()
 find_package(MbedTLS REQUIRED)
 find_package(Sodium REQUIRED)
 find_package(Cares REQUIRED)
-find_path(LIBUV_INCLUDE_DIR uv.h REQUIRED)
-find_library(LIBUV_LIBRARY NAMES uv REQUIRED)
+find_path(LIBUV_INCLUDE_DIR uv.h)
+find_library(LIBUV_LIBRARY NAMES uv)
+if(NOT LIBUV_INCLUDE_DIR OR NOT LIBUV_LIBRARY)
+    message(FATAL_ERROR "Could not find libuv (uv.h: ${LIBUV_INCLUDE_DIR}, library: ${LIBUV_LIBRARY}). "
+        "Install libuv1-dev or equivalent.${SS_STATIC_LOOKUP_HINT}")
+endif()
 find_package(Threads REQUIRED)
 if(WITH_STATIC)
     set(CMAKE_FIND_LIBRARY_SUFFIXES ${_ss_saved_suffixes})
 endif()
+unset(SS_STATIC_LOOKUP_HINT)
 
 function(ss_import_dependency target location includes)
     add_library(${target} UNKNOWN IMPORTED GLOBAL)
