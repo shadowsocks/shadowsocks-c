@@ -44,6 +44,18 @@ class UDPOrigin(socketserver.ThreadingUDPServer):
     daemon_threads = True
 
 
+class UDPOrigin6(UDPOrigin):
+    address_family = socket.AF_INET6
+
+
+def ipv6_udp_origin():
+    """An IPv6 loopback UDP echo origin, or None where the host has no ::1."""
+    try:
+        return UDPOrigin6(("::1", 0), UDPHandler)
+    except OSError:
+        return None
+
+
 def receive(sock, size):
     data = bytearray()
     while len(data) < size:
@@ -93,7 +105,20 @@ def tcp_case(proxy_port, origin_port, size):
         upload.result(timeout=10)
 
 
-def udp_case(proxy_port, origin_port):
+def udp_destination(host, port):
+    """SOCKS5 address of a UDP destination.
+
+    A host given as text is sent as address type 3 (domain name), even when it
+    is an IP literal: the server must then parse it as an address itself
+    (issue #2876: IPv6 literals were parsed with AF_INET and dropped).
+    """
+    if host == "127.0.0.1":
+        return b"\x01" + socket.inet_aton(host) + struct.pack("!H", port)
+    encoded = host.encode("ascii")
+    return bytes([3, len(encoded)]) + encoded + struct.pack("!H", port)
+
+
+def udp_case(proxy_port, origin_port, origin_host="127.0.0.1"):
     control, relay = socks(proxy_port, 3, ("0.0.0.0", 0))
     host, port = relay
     if host in ("0.0.0.0", "::"):
@@ -102,12 +127,12 @@ def udp_case(proxy_port, origin_port):
         sock.settimeout(10)
         for size in (1, 128, 1200, 4096):
             payload = os.urandom(size)
-            header = b"\x00\x00\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack("!H", origin_port)
+            header = b"\x00\x00\x00" + udp_destination(origin_host, origin_port)
             sock.sendto(header + payload, (host, port))
             try:
                 reply, sender = sock.recvfrom(65535)
             except TimeoutError as error:
-                raise AssertionError(f"UDP timeout for {size}-byte payload") from error
+                raise AssertionError(f"UDP timeout for {size}-byte payload to {origin_host}") from error
             assert sender[1] == port, "UDP reply bypassed relay"
             assert reply[:3] == b"\x00\x00\x00", "fragmented or invalid SOCKS UDP reply"
             if reply[3] == 1:
@@ -222,9 +247,14 @@ def main():
     if args.method:
         methods = [args.method]
     failures = 0
-    with TCPOrigin(("127.0.0.1", 0), TCPHandler) as tcp, UDPOrigin(("127.0.0.1", 0), UDPHandler) as udp:
-        for origin in (tcp, udp):
-            threading.Thread(target=origin.serve_forever, daemon=True).start()
+    udp6 = ipv6_udp_origin()
+    if udp6 is None:
+        print("SKIP UDP to an IPv6 literal host: no IPv6 loopback", flush=True)
+    with TCPOrigin(("127.0.0.1", 0), TCPHandler) as tcp, UDPOrigin(("127.0.0.1", 0), UDPHandler) as udp, \
+            udp6 if udp6 is not None else contextlib.nullcontext():
+        for origin in (tcp, udp, udp6):
+            if origin is not None:
+                threading.Thread(target=origin.serve_forever, daemon=True).start()
         try:
             for method in methods:
                 key_size = 16 if method == "2022-blake3-aes-128-gcm" else 32
@@ -264,6 +294,9 @@ def main():
                                 for case in cases:
                                     case.result(timeout=30)
                             udp_case(local_port, udp.server_address[1])
+                            # The address parsing under test is ss-server's.
+                            if udp6 is not None and not direction.startswith("C client"):
+                                udp_case(local_port, udp6.server_address[1], "::1")
                         for marker in markers:
                             pid = int(marker.read_text())
                             try:
@@ -280,8 +313,9 @@ def main():
                         if plugin_temp is not None:
                             plugin_temp.cleanup()
         finally:
-            tcp.shutdown()
-            udp.shutdown()
+            for origin in (tcp, udp, udp6):
+                if origin is not None:
+                    origin.shutdown()
     return int(failures != 0)
 
 
